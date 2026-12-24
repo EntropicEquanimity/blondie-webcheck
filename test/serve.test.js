@@ -53,6 +53,20 @@ test('game files are served, with or without a query, and the folder serves inde
   assert.deepEqual(site.misses, [{ path: 'sub/', kind: 'missing' }]);
 });
 
+// Chrome makes the frame's new document when the headers arrive, and can apply the phone's screen to it
+// only after that. A page sent whole could run its first script before the screen is there.
+test("a page's body follows its headers after a pause, other files at once", async (t) => {
+  const { get } = await serve(t, { ...INDEX, 'game.js': 'run();' });
+  const bodyAfter = async (path) => {
+    const response = await get(path);
+    const headers = performance.now();
+    await response.arrayBuffer();
+    return performance.now() - headers;
+  };
+  assert.ok((await bodyAfter('index.html')) >= 150);
+  assert.ok((await bodyAfter('game.js')) < 100);
+});
+
 test('exact case only', async (t) => {
   const { site, get } = await serve(t, { ...INDEX, 'Art/Hero.png': 'png' });
   assert.equal((await get('art/hero.png')).status, 403);

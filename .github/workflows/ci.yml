@@ -2,20 +2,26 @@ name: CI
 
 on:
   push:
+  pull_request:
 
 jobs:
-  diag:
+  test:
     strategy:
       fail-fast: false
       matrix:
-        node: ["20.10", "22"]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+        os: [ubuntu-latest, windows-latest]
+        node: ["22"]
+        include:
+          # The oldest Node that package.json allows.
+          - os: ubuntu-latest
+            node: "20.10"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
+      # The runner images come with Google Chrome, which the tests drive.
       - run: npm ci
-      - run: node --test --test-reporter=tap --test-name-pattern=crashes test/run-stopped.test.js
-      - run: node scripts/diag.mjs
+      - run: npm test

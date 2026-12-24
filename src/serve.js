@@ -2,6 +2,7 @@ import { open } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 /** @typedef {import('./build.js').Build} Build */
 /** @typedef {{path: string, kind: 'case'|'absolute'|'outside'|'missing', actual?: string}} Miss */
@@ -12,6 +13,9 @@ import { pipeline } from 'node:stream/promises';
 export const disk = { open };
 
 const GAME_ROOT = '/html/1/';
+// Between a page's headers and its body. Chrome makes the frame's new document at the headers and gives it
+// the phone's screen a moment later; a page sent whole can start on the wrong screen.
+const PAGE_GAP_MS = 200;
 // What a browser that stops listening causes; not the server's failure.
 const HANG_UPS = new Set([
   'ERR_STREAM_PREMATURE_CLOSE',
@@ -236,6 +240,10 @@ async function sendFile(key, file, size, request, response) {
     if (request.method === 'HEAD' || length === 0) {
       response.end();
       return;
+    }
+    if (headers['content-type'] === 'text/html') {
+      response.flushHeaders();
+      await sleep(PAGE_GAP_MS);
     }
     file.stream = file.handle.createReadStream(part);
     await pipeline(file.stream, response);
