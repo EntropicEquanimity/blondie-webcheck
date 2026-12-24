@@ -1,81 +1,65 @@
-// Temporary: how often a phone load starts on the wrong screen, at first and after each kind of reload.
+// Temporary: what makes a phone load's game frame start on the phone's screen.
+import { createServer } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Worker } from 'node:worker_threads';
-import { launch, shutDown } from '../src/browser.js';
-import { openBuild } from '../src/build.js';
+import { chromium } from 'playwright-core';
 import { probeScript, reports } from '../src/probe.js';
-import { startServers } from '../src/serve.js';
-import { makeBuild } from '../test/support/helpers.js';
 
-const build = await openBuild(await makeBuild({ 'index.html': '<!doctype html><body><canvas></canvas><script></script>' }));
-const site = await startServers(build, { width: 960, height: 540 });
+let delay = 0;
+const serve = (host, body) =>
+  new Promise((done) => {
+    const server = createServer((request, response) => {
+      response.writeHead(200, { 'content-type': 'text/html', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' });
+      response.flushHeaders();
+      setTimeout(() => response.end(body()), host === 'localhost' ? delay : 0);
+    });
+    server.listen(0, '127.0.0.1', () => done({ server, url: `http://${host}:${server.address().port}/` }));
+  });
+const game = await serve('localhost', () => '<!doctype html><body><canvas></canvas><script></script>');
+const outer = await serve('127.0.0.1', () =>
+  `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;height:3000px}iframe{display:block;border:0}</style><iframe id="game" src="${game.url}" width="2532" height="1170"></iframe>`);
 const good = (s) => s?.density === 3 && s.sized?.density === 3 && s.sized.width === 844;
-const now = (page) =>
-  page.frames()[1].evaluate(() => innerWidth === 844 && devicePixelRatio === 3).catch(() => false);
 const startOf = async (page) => {
   let start;
   for (let i = 0; i < 200 && !(start = (await reports(page))[0]?.start)?.sized; i++) await sleep(25);
   return start;
 };
-const until = async (page) => {
-  for (let i = 0; i < 400; i++) {
-    if (await now(page)) return true;
-    await sleep(25);
-  }
-  return false;
-};
-const reload = {
-  'iframe src again': (page) => page.evaluate(() => (document.getElementById('game').src += '')),
-  'location.reload in the frame': (page) => page.frames()[1].evaluate(() => setTimeout(() => location.reload())),
-  'two animation frames, then src again': async (page) => {
-    await page.frames()[1].evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    await page.evaluate(() => (document.getElementById('game').src += ''));
-  },
-  'new iframe element': (page) =>
-    page.evaluate(() => {
-      const old = document.getElementById('game');
-      old.replaceWith(old.cloneNode());
-    }),
-};
 
-for (const busy of [0, 4]) {
-  const workers = Array.from({ length: busy }, () => new Worker('for(;;);', { eval: true }));
-  for (const [name, again] of Object.entries(reload)) {
-    const browser = await launch();
-    const count = { loads: 0, firstWrong: 0, neverRight: 0, reloads: 0, reloadWrong: 0 };
-    const seen = {};
-    const began = Date.now();
-    while (count.loads < 25 && Date.now() - began < 60_000) {
-      const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, deviceScaleFactor: 3, isMobile: true });
-      await context.addInitScript(probeScript);
-      const page = await context.newPage();
-      await page.goto(`${site.pageUrl}?w=2532&h=1170`, { waitUntil: 'commit' });
-      count.loads++;
-      const first = await startOf(page);
-      if (!good(first)) count.firstWrong++;
-      if (!(await until(page))) count.neverRight++;
-      else {
-        // Twice, right and wrong first loads alike.
-        for (let i = 0; i < 2; i++) {
-          const moved = page.waitForEvent('framenavigated', { predicate: (f) => f !== page.mainFrame(), timeout: 10_000 });
-          await again(page);
-          await moved;
-          const start = await startOf(page);
-          count.reloads++;
-          if (!good(start)) {
-            count.reloadWrong++;
-            const key = `${good(first) ? 'after a right' : 'after a wrong'} first load: ${JSON.stringify(start)} right later=${await until(page)}`;
-            seen[key] = (seen[key] ?? 0) + 1;
-          }
-        }
-      }
-      await context.close();
-    }
-    console.log(`busy=${busy} ${name}:`, JSON.stringify(count), JSON.stringify(seen));
-    await shutDown(browser, 5000);
+const variants = [
+  ['as now', [], 0],
+  ['RenderDocument off', ['--disable-features=RenderDocument'], 0],
+  ['body 100 ms late', [], 100],
+  ['body 500 ms late', [], 500],
+  ['forced scale factor', ['--force-device-scale-factor=3'], 0],
+];
+for (const [name, extra, late] of variants) {
+  delay = late;
+  const args = ['--mute-audio', '--site-per-process', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...extra];
+  const browser = await chromium.launch({ channel: 'chrome', args, chromiumSandbox: true });
+  const count = { loads: 0, firstWrong: 0, reloads: 0, reloadWrong: 0 };
+  const seen = {};
+  const began = Date.now();
+  const note = (which, start) => {
+    if (good(start)) return false;
+    const key = `${which} ${JSON.stringify(start)}`;
+    seen[key] = (seen[key] ?? 0) + 1;
+    return true;
+  };
+  while (count.loads < 30 && Date.now() - began < 90_000) {
+    const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, deviceScaleFactor: 3, isMobile: true });
+    await context.addInitScript(probeScript);
+    const page = await context.newPage();
+    await page.goto(outer.url, { waitUntil: 'commit' });
+    count.loads++;
+    if (note('first', await startOf(page))) count.firstWrong++;
+    await sleep(500);
+    const moved = page.waitForEvent('framenavigated', { predicate: (f) => f !== page.mainFrame(), timeout: 10_000 });
+    await page.evaluate(() => (document.getElementById('game').src += ''));
+    await moved;
+    count.reloads++;
+    if (note('reload', await startOf(page))) count.reloadWrong++;
+    await context.close();
   }
-  for (const worker of workers) await worker.terminate();
+  console.log(`${name}:`, JSON.stringify(count), JSON.stringify(seen));
+  await browser.close();
 }
-await site.close();
-await build.close();
 process.exit(0);
