@@ -78,35 +78,50 @@ test('content without a canvas in a frame that fills the game is measured inside
   assert.match(finding(result, 'fullscreen').text, /400x300/);
 });
 
-test('a phone screen that was not given is a skip, not a fault of the game', async () => {
-  // Draws nothing on a screen narrower than a phone's, as the one given here is.
-  const build = await openBuild(
-    await makeBuild({
-      'index.html': html(`<canvas style="${whole}"></canvas><script>
-        if (!(innerWidth > 0 && innerWidth < 800)) { ${paint("document.querySelector('canvas')")} }</script>`),
-    }),
-  );
+/**
+ * Runs the site with a page of its own, the same as the real one except that the phone's frame comes out
+ * at 1200x600; `script` can then change it.
+ */
+async function withWrongPhoneFrame(files, script = '') {
+  const build = await openBuild(await makeBuild(files));
   const site = await startServers(build, size);
-  // The page of the real site, except that the phone's frame comes out the wrong size.
   const page = createServer((request, response) => {
     const phone = request.url.includes('w=2532');
     response.writeHead(200, { 'content-type': 'text/html' });
     response.end(`<!doctype html><style>body { margin: 0; height: 3000px } iframe { display: block; border: 0 }</style>
-      <iframe id="game" src="${site.gameUrl}" width="${phone ? 1200 : 960}" height="${phone ? 600 : 540}"></iframe>`);
+      <iframe id="game" src="${site.gameUrl}" width="${phone ? 1200 : 960}" height="${phone ? 600 : 540}"></iframe>
+      ${phone ? script : ''}`);
   });
   await new Promise((done) => page.listen(0, '127.0.0.1', done));
   try {
-    const result = await runSite(
+    return await runSite(
       { ...site, pageUrl: `http://localhost:${page.address().port}/` },
       { ...size, timeoutMs: 40_000, outDir: await makeBuild({}) },
     );
-    const { level, text } = finding(result, 'mobile');
-    assert.equal(level, 'skip');
-    assert.match(text, /844x390 screen at density 3.*it saw/);
   } finally {
     page.closeAllConnections();
     page.close();
     await site.close();
     await build.close();
   }
+}
+
+test('a phone screen that was not given is a skip, not a fault of the game', async () => {
+  // Draws nothing on a screen narrower than a phone's, as the one given here is.
+  const result = await withWrongPhoneFrame({
+    'index.html': html(`<canvas style="${whole}"></canvas><script>
+      if (!(innerWidth > 0 && innerWidth < 800)) { ${paint("document.querySelector('canvas')")} }</script>`),
+  });
+  const { level, text } = finding(result, 'mobile');
+  assert.equal(level, 'skip');
+  assert.match(text, /844x390 screen at density 3.*it saw/);
+});
+
+test('a phone screen that arrives late is waited for, and the game is loaded again with it', async () => {
+  const result = await withWrongPhoneFrame(
+    { 'index.html': html(`<canvas style="${whole}"></canvas><script>${paint("document.querySelector('canvas')")}</script>`) },
+    `<script>setTimeout(() => Object.assign(document.getElementById('game'), { width: 2532, height: 1170 }), 3000);</script>`,
+  );
+  const { level, text } = finding(result, 'mobile');
+  assert.equal(level, 'ok', text);
 });

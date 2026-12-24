@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { launch, OutOfTime, shutDown, within } from './browser.js';
+import { watchDumps } from './dumps.js';
 import { boot, unityLoaded, unityUnfinished } from './boot.js';
 import { cut, errorFindings, needsShared, requestFindings, siteFindings } from './findings.js';
 import { focus, keys, watchLeaving, wheel } from './play.js';
@@ -82,6 +83,11 @@ export async function runSite(site, options) {
   });
   dead.catch(() => {});
   browser.once('disconnected', () => closed.abort());
+  // A crash that Chrome does not report yet, on Linux.
+  const stopWatchingDumps = watchDumps(browser, () => {
+    seen.crashed = true;
+    crashing.abort();
+  });
   try {
     onStage?.('launched');
     onLaunch?.(browser);
@@ -170,8 +176,9 @@ export async function runSite(site, options) {
         'The screen is almost one colour. That is fine for a dark title screen: look at the start screenshot.';
       return [finding, { level: 'warn', id: 'blank', text }];
     });
-    // Only a picture for the report; a page that cannot give one has its finding already.
-    await state.shot('start').catch(() => {});
+    // Only a picture for the report; a page that cannot give one has its finding already. A crashed page
+    // whose dump is still being written would be waited for until the time ran out.
+    if (!seen.crashed) await state.shot('start').catch(() => {});
     // A game that never got going, or drew nothing, cannot be played.
     const [booted] = findings;
     let blocked = booted.level === 'skip' || booted.level === 'fail' ? booted.text : undefined;
@@ -195,6 +202,7 @@ export async function runSite(site, options) {
     if (seen.needsShared) takeBack(findings, ['boot', ...later.map(([name]) => name)], seen.needsShared);
     else if (phone) takeBack(findings, ['mobile'], phone);
   } finally {
+    stopWatchingDumps();
     try {
       onStage?.('closing');
     } finally {

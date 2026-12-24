@@ -160,7 +160,7 @@ function assertCrashed(result, during, skipped) {
 for (const [during, script, skipped] of [
   ['boot', "setTimeout(() => console.log('crash me'), 300);", CHECKS],
   ['focus', "canvas.addEventListener('click', () => console.log('crash me'));", CHECKS.slice(1)],
-  ['mobile', "if (innerWidth !== 960 && innerWidth !== 1920) setTimeout(() => console.log('crash me'), 300);", ['mobile']],
+  ['mobile', "if (navigator.maxTouchPoints) setTimeout(() => console.log('crash me'), 300);", ['mobile']],
 ]) {
   test(`a game whose page crashes during ${during} is failed for it`, async () => {
     const result = await play(`${squares} ${script}`, { mobile: true, onLaunch: crashOnRequest });
