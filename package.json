@@ -1,0 +1,44 @@
+{
+  "name": "blondie-webcheck",
+  "version": "0.1.0",
+  "description": "Check a web game build against itch.io's rules before uploading it",
+  "mcpName": "io.github.EntropicEquanimity/blondie-webcheck",
+  "keywords": [
+    "itch.io",
+    "html5",
+    "webgl",
+    "web-game",
+    "gamedev",
+    "unity",
+    "mcp",
+    "mcp-server"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EntropicEquanimity/blondie-webcheck.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.10"
+  },
+  "bin": {
+    "blondie-webcheck": "src/cli.js"
+  },
+  "files": [
+    "src",
+    "skills",
+    "server.json",
+    ".claude-plugin"
+  ],
+  "scripts": {
+    "test": "node scripts/test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "playwright-core": "^1.66.1",
+    "pngjs": "^7.0.0",
+    "yauzl": "^3.4.0",
+    "zod": "^4.6.7"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.EntropicEquanimity/blondie-webcheck",
+  "title": "blondie-webcheck",
+  "description": "Runs a web game build the way itch.io does and reports what will break, with screenshots.",
+  "repository": {
+    "url": "https://github.com/EntropicEquanimity/blondie-webcheck",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "blondie-webcheck",
+      "version": "0.1.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "blondie-webcheck",
+  "version": "0.1.0",
+  "description": "Check a web game build against itch.io's rules before uploading it",
+  "author": { "name": "Entropy", "url": "https://github.com/EntropicEquanimity" },
+  "repository": "https://github.com/EntropicEquanimity/blondie-webcheck",
+  "license": "MIT",
+  "keywords": ["itch.io", "web game", "html5", "webgl"],
+  "mcpServers": {
+    "webcheck": {
+      "command": "npx",
+      "args": ["-y", "blondie-webcheck@0.1.0", "mcp"]
+    }
+  }
+}

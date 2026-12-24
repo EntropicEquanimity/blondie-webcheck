@@ -1,0 +1,89 @@
+name: Publish to npm
+
+# Only a version tag publishes. To redo a failed step, re-run that run's failed jobs.
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      id-token: write # npm Trusted Publishing (OIDC), no token stored
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24 # trusted publishing needs Node 22.14 and npm 11.5.1, or newer
+          registry-url: https://registry.npmjs.org
+      - name: Check tag matches package version
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} != version v$v"; exit 1; }
+      - name: Publish, unless this version is on npm already
+        run: |
+          v=$(node -p "require('./package.json').version")
+          # The first release of a new package has to be published by hand, before its tag.
+          if [ -n "$(npm view "blondie-webcheck@$v" version 2>/dev/null)" ]; then
+            echo "blondie-webcheck@$v is on npm already."
+          else
+            npm publish
+          fi
+
+  registry:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # MCP Registry login via OIDC, no token stored
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check server.json versions match the package
+        run: |
+          node -e '
+          const read = (file) => JSON.parse(require("fs").readFileSync(file));
+          const p = read("package.json"), s = read("server.json");
+          const found = [s.version, ...s.packages.map((x) => x.version)];
+          if (found.some((v) => v !== p.version) || s.name !== p.mcpName) {
+            console.error("server.json does not match package.json", found, s.name);
+            process.exit(1);
+          }'
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl -fsSL -o "$archive" "$base/$archive"
+          curl -fsSL -o "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+      - name: Publish to the MCP Registry
+        run: |
+          ./mcp-publisher login github-oidc
+          # npm can take a minute to serve a new release.
+          for i in 1 2 3 4 5; do
+            ./mcp-publisher publish && exit 0
+            sleep 30
+          done
+          exit 1

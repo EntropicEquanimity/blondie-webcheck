@@ -1,0 +1,5 @@
+{
+  "name": "blondie-webcheck",
+  "owner": { "name": "Entropy" },
+  "plugins": [{ "name": "blondie-webcheck", "source": "./" }]
+}
