@@ -145,7 +145,7 @@ Checks that can say ok print a line on every run (`steps` only with steps, `mobi
 - Software drawing is slow. A heavy 3D game may need a longer timeout or `--gpu`.
 - A ZIP that unpacks to more than 2 GB or holds more than 20,000 entries is not opened.
 - The report is at most 6,000 characters and says how many findings did not fit. A long list names as many files or errors as there is room for, at least three, then "and N more"; fix those and run again, or use `--json` for all of them.
-- Tried on Windows. Not tested on macOS or Linux yet.
+- Tried on Windows. The tests also run on Linux. Not tested on macOS yet.
 
 ## Safety
 
