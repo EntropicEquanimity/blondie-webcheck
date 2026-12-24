@@ -218,7 +218,6 @@ export async function mobile(state) {
     return report('skip', 'Not run: too little time was left to load the game on a phone. Raise the timeout.');
   }
   // Nothing needs the first load any more, and a second game beside it loads far more slowly.
-  state.seen.closing = true;
   await within(state.page.close(), 2000).catch(() => {});
   const context = await state.browser.newContext({
     viewport: PHONE,
@@ -227,10 +226,10 @@ export async function mobile(state) {
     isMobile: true,
     acceptDownloads: false,
   });
-  const seen = newRecord(state.site);
   try {
     await context.addInitScript(probeScript);
     const page = await context.newPage();
+    const seen = newRecord(state.site);
     // Kept apart, so that what the first load already reported is not counted twice.
     state.more.push(seen);
     seen.onCrash = state.onCrash;
@@ -278,7 +277,6 @@ export async function mobile(state) {
     }
     return report('ok', `The game fits ${screen}.`);
   } finally {
-    seen.closing = true;
     await within(context.close(), 2000).catch(() => {});
   }
 }

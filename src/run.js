@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { launch, OutOfTime, shutDown, within } from './browser.js';
+import { watchDumps } from './dumps.js';
 import { boot, unityLoaded, unityUnfinished } from './boot.js';
 import { cut, errorFindings, needsShared, requestFindings, siteFindings } from './findings.js';
 import { focus, keys, watchLeaving, wheel } from './play.js';
@@ -82,6 +83,11 @@ export async function runSite(site, options) {
   });
   dead.catch(() => {});
   browser.once('disconnected', () => closed.abort());
+  // A crash that Chrome does not report yet, on Linux.
+  const stopWatchingDumps = watchDumps(browser, () => {
+    seen.crashed = true;
+    crashing.abort();
+  });
   try {
     onStage?.('launched');
     onLaunch?.(browser);
@@ -195,6 +201,7 @@ export async function runSite(site, options) {
     if (seen.needsShared) takeBack(findings, ['boot', ...later.map(([name]) => name)], seen.needsShared);
     else if (phone) takeBack(findings, ['mobile'], phone);
   } finally {
+    stopWatchingDumps();
     try {
       onStage?.('closing');
     } finally {
