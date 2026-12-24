@@ -176,8 +176,9 @@ export async function runSite(site, options) {
         'The screen is almost one colour. That is fine for a dark title screen: look at the start screenshot.';
       return [finding, { level: 'warn', id: 'blank', text }];
     });
-    // Only a picture for the report; a page that cannot give one has its finding already.
-    await state.shot('start').catch(() => {});
+    // Only a picture for the report; a page that cannot give one has its finding already. A crashed page
+    // whose dump is still being written would be waited for until the time ran out.
+    if (!seen.crashed) await state.shot('start').catch(() => {});
     // A game that never got going, or drew nothing, cannot be played.
     const [booted] = findings;
     let blocked = booted.level === 'skip' || booted.level === 'fail' ? booted.text : undefined;
