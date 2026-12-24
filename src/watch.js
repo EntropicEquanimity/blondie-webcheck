@@ -20,6 +20,8 @@ export function newRecord(site) {
     /** The error that shows that the game stopped for want of SharedArrayBuffer. */
     needsShared: undefined,
     crashed: false,
+    /** Set before the tool closes the page: its processes end then too, and that is no crash. */
+    closing: false,
     /** Called when the page crashes. */
     onCrash: undefined,
   };
@@ -65,11 +67,25 @@ export function watch(context, page, seen) {
     if (seen.open.delete(request)) seen.busyAt = Date.now();
   };
 
-  // Also when only the process of the game's frame dies.
-  page.on('crash', () => {
+  const crashed = () => {
+    if (seen.crashed) return;
     seen.crashed = true;
     seen.onCrash?.();
-  });
+  };
+  // Also when only the process of the game's frame dies.
+  page.on('crash', crashed);
+  // Chrome calls it a crash only for some of the ways a process can end. For the others it only detaches,
+  // which Playwright passes on to nobody, so that is listened for here.
+  const listen = async (target) => {
+    try {
+      const session = await context.newCDPSession(target);
+      session.on('Inspector.detached', ({ reason }) => reason === 'Render process gone.' && !seen.closing && crashed());
+    } catch {
+      // A frame in its parent's process has no session of its own, and one can be gone already.
+    }
+  };
+  listen(page);
+  page.on('framenavigated', (frame) => frame !== page.mainFrame() && listen(frame));
   page.on('request', (request) => {
     noteHost(request.url());
     if (!/^https?:/.test(request.url())) return;
