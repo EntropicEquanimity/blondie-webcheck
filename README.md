@@ -18,8 +18,6 @@ WARN external-request: 1 other host asked, which must be up and allow itch.io: f
 
 ## Setup
 
-Not published yet: the `npx` commands below work after the first release.
-
 You need [Node.js](https://nodejs.org) 20.10 or newer, and Google Chrome or Microsoft Edge installed. The tool does not download a browser.
 
 Claude Code:
@@ -46,7 +44,7 @@ The command alone, without an AI agent:
 npx -y blondie-webcheck path/to/build
 ```
 
-The repository is also a Claude Code plugin holding the server and a [skill](skills/check-web-build/SKILL.md) that tells the agent when to run the check and what to do with the result. After the first release, install it in Claude Code with:
+The repository is also a Claude Code plugin holding the server and a [skill](skills/check-web-build/SKILL.md) that tells the agent when to run the check and what to do with the result. Install it in Claude Code with:
 
 ```
 /plugin marketplace add EntropicEquanimity/blondie-webcheck
