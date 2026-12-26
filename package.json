@@ -1,7 +1,7 @@
 {
   "name": "blondie-webcheck",
-  "version": "0.1.0",
-  "description": "Check a web game build against itch.io's rules before uploading it",
+  "version": "0.1.1",
+  "description": "Check a web game build against itch.io's rules before uploading it mcprush.com-d5b6124615bb218c130c6bd5",
   "mcpName": "io.github.EntropicEquanimity/blondie-webcheck",
   "keywords": [
     "itch.io",
